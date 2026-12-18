@@ -27,6 +27,10 @@ DEFAULT_MODEL = "gemini-3.8-flash"
 DEFAULT_INPUT = ROOT / "output" / "2026-12-16_comptia-remote-telecommute-wfh-confidence-31-plus.json"
 DEFAULT_CV = ROOT / "MASTER_CV.json"
 DEFAULT_OUTPUT_DIR = ROOT / "resumes"
+LEGACY_DOMAIN_RE = re.compile(
+    r"(?i)(?:https?://)?(?:www\.)?instaconverto\.com(?:/[^\s<]*)?"
+)
+LEGACY_DOMAIN_NOTICE = "InstaConverto.com is no longer under our control."
 
 RESUME_SCHEMA = {
     "type": "object",
@@ -160,6 +164,8 @@ Hard constraints:
 - Elevate relevant hands-on labs, independent systems administration, and production projects.
   Aggressively condense or omit non-technical roles unless they provide direct transferable value.
 - Include languages or awards only when they strengthen this application; otherwise return empty arrays.
+- Treat InstaConverto.com as a former project only. Never create a hyperlink or URL for it. If it
+  is mentioned, include this exact notice: "InstaConverto.com is no longer under our control."
 - Return section_order using these section names: skills, certifications, education, experience,
   projects, languages, awards. For IT operations, systems administration, endpoint, helpdesk,
   infrastructure, cybersecurity, or federal roles, place certifications and education before
@@ -238,7 +244,19 @@ def generate_resume(
 
 
 def esc(value: Any) -> str:
-    return html.escape(str(value or ""), quote=True)
+    text = str(value or "")
+    if LEGACY_DOMAIN_RE.search(text):
+        text = LEGACY_DOMAIN_RE.sub("InstaConverto.com", text)
+        if LEGACY_DOMAIN_NOTICE.casefold() not in text.casefold():
+            text = f"{text} {LEGACY_DOMAIN_NOTICE}"
+    return html.escape(text, quote=True)
+
+
+def safe_profile_url(value: Any) -> str:
+    url = str(value or "")
+    if LEGACY_DOMAIN_RE.search(url):
+        return ""
+    return html.escape(url, quote=True)
 
 
 def list_items(items: Any) -> str:
@@ -262,9 +280,9 @@ def resume_html(
     )
     profiles = basics.get("profiles") or []
     links = " | ".join(
-        f'<a href="{esc(profile.get("url"))}">{esc(profile.get("network"))}</a>'
+        f'<a href="{safe_profile_url(profile.get("url"))}">{esc(profile.get("network"))}</a>'
         for profile in profiles
-        if profile.get("url")
+        if profile.get("url") and safe_profile_url(profile.get("url"))
     )
     contact = " | ".join(
         value for value in (city_state, basics.get("email"), basics.get("phone"), links) if value
