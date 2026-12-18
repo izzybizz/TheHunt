@@ -1,0 +1,7 @@
+.env
+MASTER_CV.json
+*_Master_CV.json
+output/
+resumes/
+google_research/
+__pycache__/
